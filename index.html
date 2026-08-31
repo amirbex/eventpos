@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>سیستم هوشمند سفارش‌گیر | Bar POS & KDS</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for Admin -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600;700;900&display=swap');
+        
+        body {
+            font-family: 'Vazirmatn', sans-serif;
+            background: linear-gradient(135deg, #09090b 0%, #1e1b4b 50%, #09090b 100%);
+            background-attachment: fixed;
+            color: #ffffff;
+            min-height: 100vh;
+            margin: 0;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Glassmorphism */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 40px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        .glass-input {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #ffffff;
+            transition: all 0.3s ease;
+        }
+
+        .glass-input:focus {
+            background: rgba(0, 0, 0, 0.5);
+            outline: none;
+            border-color: #6366f1;
+            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.4);
+        }
+
+        .hidden-section { display: none !important; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.4); }
+
+        /* Loader */
+        .loader-overlay {
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(10px);
+            z-index: 9999;
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-left-color: #6366f1;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Toasts */
+        #toast-container {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            z-index: 10000; display: flex; flex-direction: column; gap: 10px;
+        }
+        .toast {
+            min-width: 320px; padding: 16px 24px; border-radius: 1rem;
+            color: #fff; font-weight: 600; text-align: center; font-size: 0.95rem;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            animation: slideDown 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), fadeOut 0.5s ease-out 3s forwards;
+            backdrop-filter: blur(10px);
+        }
+        .toast.success { background: rgba(16, 185, 129, 0.95); border: 1px solid rgba(16, 185, 129, 0.5); }
+        .toast.error { background: rgba(239, 68, 68, 0.95); border: 1px solid rgba(239, 68, 68, 0.5); }
+        .toast.info { background: rgba(99, 102, 241, 0.95); border: 1px solid rgba(99, 102, 241, 0.5); }
+        
+        @keyframes slideDown { from { transform: translateY(-50px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes fadeOut { to { opacity: 0; visibility: hidden; margin-top: -80px; } }
+
+        /* Order Cards Animations */
+        .order-card { animation: popIn 0.4s ease-out; transition: all 0.3s; }
+        .order-card:hover { transform: translateY(-3px); box-shadow: 0 12px 30px rgba(0,0,0,0.6); }
+        @keyframes popIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+        /* Buttons & Status Colors */
+        .tab-btn.active { background: #6366f1; color: white; border-color: #818cf8; }
+        .tab-btn { background: rgba(255,255,255,0.05); color: #a1a1aa; border: 1px solid transparent; }
+        
+        .table-btn.active { background: #10b981; color: white; border-color: #34d399; box-shadow: 0 0 15px rgba(16,185,129,0.4); }
+        .table-btn { background: rgba(0,0,0,0.4); color: #d4d4d8; border: 1px solid rgba(255,255,255,0.1); }
+
+        .status-pending { border-right: 6px solid #f59e0b; background: linear-gradient(90deg, rgba(245,158,11,0.1) 0%, transparent 100%); }
+        .status-sent { border-right: 6px solid #3b82f6; background: linear-gradient(90deg, rgba(59,130,246,0.1) 0%, transparent 100%); }
+        .status-preparing { border-right: 6px solid #a855f7; background: linear-gradient(90deg, rgba(168,85,247,0.1) 0%, transparent 100%); }
+        .status-ready { border-right: 6px solid #14b8a6; background: linear-gradient(90deg, rgba(20,184,166,0.1) 0%, transparent 100%); }
+        .status-serving { border-right: 6px solid #10b981; background: linear-gradient(90deg, rgba(16,185,129,0.1) 0%, transparent 100%); }
+
+        /* Accordion transition */
+        .accordion-content { transition: max-height 0.3s ease-in-out, opacity 0.3s ease; overflow: hidden; }
+    </style>
+</head>
+<body class="p-2 md:p-6 text-sm md:text-base">
+
+    <!-- Toast Notifications -->
+    <div id="toast-container"></div>
+
+    <!-- Loader -->
+    <div id="loadingOverlay" class="fixed inset-0 loader-overlay flex flex-col justify-center items-center hidden-section">
+        <div class="spinner mb-4"></div>
+        <p class="text-indigo-300 text-lg font-bold tracking-widest animate-pulse">در حال ارتباط با سرور...</p>
+    </div>
+
+    <!-- MAIN APP CONTAINER -->
+    <div class="max-w-7xl mx-auto">
+        
+        <!-- HEADER -->
+        <div id="appHeader" class="glass-panel p-4 mb-6 hidden-section flex flex-col md:flex-row justify-between items-center gap-4 sticky top-2 z-50">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-indigo-600 rounded-full flex items-center justify-center text-xl shadow-lg shadow-indigo-500/40">☕</div>
+                <h1 class="text-xl md:text-2xl font-black bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400">سیستم مدیریت سفارشات</h1>
+            </div>
+            
+            <!-- Dynamic Navigation Tabs -->
+            <div id="navTabs" class="flex gap-2 bg-black/30 p-1 rounded-xl overflow-x-auto w-full md:w-auto"></div>
+
+            <div class="flex items-center gap-4 bg-black/40 px-4 py-2 rounded-xl border border-white/5 w-full md:w-auto justify-between">
+                <div class="flex flex-col text-right">
+                    <span id="userNameDisplay" class="font-bold text-white text-sm"></span>
+                    <span id="userRoleDisplay" class="text-xs text-indigo-300"></span>
+                </div>
+                <button onclick="logout()" class="bg-red-500/20 hover:bg-red-500 border border-red-500/50 text-red-200 hover:text-white px-3 py-1.5 rounded-lg text-xs font-bold transition">خروج</button>
+            </div>
+        </div>
+
+        <!-- 1. LOGIN SECTION -->
+        <div id="loginSection" class="glass-panel p-8 md:p-12 max-w-sm mx-auto mt-20 relative overflow-hidden">
+            <div class="absolute -top-10 -right-10 w-32 h-32 bg-indigo-500 rounded-full blur-3xl opacity-20"></div>
+            <div class="absolute -bottom-10 -left-10 w-32 h-32 bg-purple-500 rounded-full blur-3xl opacity-20"></div>
+            
+            <div class="text-center mb-8 relative z-10">
+                <div class="text-6xl mb-4">🔐</div>
+                <h2 class="text-2xl font-black mb-1">ورود پرسنل</h2>
+                <p class="text-gray-400 text-xs">کد پرسنلی و رمز عبور را وارد کنید</p>
+            </div>
+            <form id="loginForm" onsubmit="handleLogin(event)" class="relative z-10">
+                <div class="mb-5">
+                    <label class="block text-xs font-bold mb-2 text-indigo-200">کد پرسنلی</label>
+                    <input type="text" id="userId" class="glass-input w-full p-3 rounded-xl text-center font-bold tracking-widest" required autocomplete="off">
+                </div>
+                <div class="mb-8">
+                    <label class="block text-xs font-bold mb-2 text-indigo-200">رمز عبور</label>
+                    <input type="password" id="password" class="glass-input w-full p-3 rounded-xl text-center font-bold tracking-widest" required>
+                </div>
+                <button type="submit" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-indigo-900/50 transition transform hover:scale-[1.02]">ورود به سیستم</button>
+            </form>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- VIEW 1: POS SYSTEM (ثبت سفارش) -->
+        <!-- ========================================== -->
+        <div id="viewPos" class="hidden-section">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                
+                <!-- Menu Area (Left/Top) -->
+                <div class="lg:col-span-8 glass-panel p-4 md:p-6 flex flex-col h-[80vh]">
+                    <div id="menuCategories" class="flex gap-2 overflow-x-auto pb-4 mb-4 border-b border-white/10 shrink-0"></div>
+                    <div id="menuGrid" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 overflow-y-auto pr-2 pb-20 lg:pb-0 grow content-start"></div>
+                </div>
+
+                <!-- Cart & Table Area (Right/Bottom) -->
+                <div class="lg:col-span-4 glass-panel p-4 md:p-6 flex flex-col h-[80vh] relative">
+                    <h3 class="text-lg font-black mb-4 flex items-center justify-between border-b border-white/10 pb-3">
+                        <span class="text-indigo-300">سبد سفارش</span>
+                        <span id="cartTotalItems" class="bg-indigo-600 text-white text-xs px-2 py-1 rounded-lg">0 قلم</span>
+                    </h3>
+                    
+                    <!-- Table Accordion -->
+                    <div class="border border-white/10 rounded-xl mb-4 bg-black/40 overflow-hidden shrink-0 shadow-lg transition-all duration-300">
+                        <button onclick="toggleTableAccordion()" class="w-full p-4 flex justify-between items-center transition hover:bg-white/5 border-b border-white/5">
+                            <div class="flex flex-col text-right">
+                                <span class="text-xs text-gray-400 mb-1">میز / نوع سفارش</span>
+                                <span id="accordionTitle" class="font-bold text-indigo-300 text-base">انتخاب نشده</span>
+                            </div>
+                            <span id="accordionIcon" class="transform transition text-xl duration-300">🔽</span>
+                        </button>
+                        
+                        <div id="tableAccordionContent" class="accordion-content bg-black/20" style="max-height: 500px; opacity: 1;">
+                            <div class="p-4">
+                                <div class="grid grid-cols-4 gap-2 mb-3">
+                                    <script>
+                                        for(let i=1; i<=12; i++) {
+                                            document.write(`<button type="button" onclick="selectTable('VIP ${i}')" id="btn_table_VIP ${i}" class="table-btn p-2 rounded-lg text-xs font-bold transition">V ${i}</button>`);
+                                        }
+                                    </script>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2 mb-4">
+                                    <button type="button" onclick="selectTable('VVIP')" id="btn_table_VVIP" class="table-btn p-3 rounded-lg text-sm font-black transition bg-purple-900/30 text-purple-200 border-purple-500/50">VVIP 👑</button>
+                                    <button type="button" onclick="selectTable('Takeaway')" id="btn_table_Takeaway" class="table-btn p-3 rounded-lg text-sm font-black transition bg-orange-900/30 text-orange-200 border-orange-500/50">بیرون‌بر 🛍️</button>
+                                </div>
+                                <!-- Customer Info -->
+                                <div class="bg-white/5 border border-white/10 p-3 rounded-xl">
+                                    <input type="text" id="custName" placeholder="نام مشتری (اختیاری)" class="glass-input w-full p-2 mb-2 rounded-lg text-sm transition-colors duration-300">
+                                    <input type="tel" id="custPhone" placeholder="شماره موبایل (اختیاری)" class="glass-input w-full p-2 rounded-lg text-sm text-left" dir="ltr">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cart Items List -->
+                    <div class="grow overflow-y-auto border border-white/5 rounded-xl bg-black/20 p-2 mb-4" id="cartItemsContainer">
+                        <div class="flex flex-col items-center justify-center h-full text-gray-500 opacity-50">
+                            <span class="text-4xl mb-2">🛒</span>
+                            <span class="text-sm">سبد سفارش خالی است</span>
+                        </div>
+                    </div>
+
+                    <!-- Submit Action -->
+                    <button id="btnSubmitOrder" onclick="submitFinalOrder()" class="shrink-0 w-full bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black py-4 rounded-xl shadow-[0_0_20px_rgba(16,185,129,0.3)] transition transform hover:-translate-y-1 opacity-50 cursor-not-allowed" disabled>
+                        ثبت نهایی و ارسال به بار
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- VIEW 2: KDS (Live Kanban Board) -->
+        <!-- ========================================== -->
+        <div id="viewKds" class="hidden-section h-[85vh] flex flex-col">
+            <div class="flex justify-between items-center mb-4 bg-black/40 p-3 rounded-xl border border-white/5 shrink-0">
+                <div class="flex items-center gap-3">
+                    <span class="relative flex h-3 w-3"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span><span class="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span></span>
+                    <span class="text-sm font-bold text-green-400">ارتباط زنده برقرار است</span>
+                </div>
+                <div class="flex gap-2">
+                    <span class="bg-gray-800 text-xs px-2 py-1 rounded text-gray-300">بروزرسانی خودکار: هر 5 ثانیه</span>
+                </div>
+            </div>
+            <div class="grow overflow-x-auto overflow-y-hidden pb-4">
+                <div class="flex gap-6 h-full min-w-max px-2" id="kdsBoardContainer"></div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- VIEW 3: ADMIN DASHBOARD (Enhanced) -->
+        <!-- ========================================== -->
+        <div id="viewAdmin" class="hidden-section space-y-6">
+            
+            <div class="flex justify-between items-center mb-2 border-b border-white/10 pb-4">
+                <h2 class="text-2xl font-black text-white">داشبورد زنده مدیریت</h2>
+                <button onclick="pollData()" class="bg-indigo-600 hover:bg-indigo-500 px-4 py-2 rounded-lg text-sm font-bold transition shadow-lg flex items-center gap-2">
+                    <span>🔄</span> بروزرسانی گراف‌ها
+                </button>
+            </div>
+
+            <!-- Stats -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-2">
+                <div class="glass-panel p-5 border-r-4 border-indigo-500 bg-gradient-to-l from-indigo-900/20 to-transparent">
+                    <p class="text-xs text-gray-400 font-bold mb-1">ترافیک جاری (فیش‌های باز)</p>
+                    <h3 id="statActive" class="text-4xl font-black text-indigo-400">0</h3>
+                </div>
+                <div class="glass-panel p-5 border-r-4 border-emerald-500 bg-gradient-to-l from-emerald-900/20 to-transparent">
+                    <p class="text-xs text-gray-400 font-bold mb-1">فیش‌های سرو شده امروز</p>
+                    <h3 id="statServed" class="text-4xl font-black text-emerald-400">0</h3>
+                </div>
+                <div class="glass-panel p-5 border-r-4 border-purple-500 bg-gradient-to-l from-purple-900/20 to-transparent">
+                    <p class="text-xs text-gray-400 font-bold mb-1">میانگین سرعت سرو</p>
+                    <h3 id="statSpeed" class="text-4xl font-black text-purple-400">0 <span class="text-sm font-normal text-gray-500">دقیقه</span></h3>
+                </div>
+                <div class="glass-panel p-5 flex flex-col justify-center items-center cursor-pointer hover:bg-white/5 transition border border-white/10 shadow-lg" onclick="window.open('https://docs.google.com/spreadsheets', '_blank')">
+                    <div class="text-4xl mb-2 opacity-80">🗄️</div>
+                    <span class="text-sm text-gray-300 font-bold text-center">ورود به دیتابیس مرجع<br>(Google Sheets)</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Status Chart -->
+                <div class="glass-panel p-6 lg:col-span-2 h-[400px] flex flex-col">
+                    <h3 class="font-bold text-gray-300 mb-4 text-lg">وضعیت لحظه‌ای در ایستگاه‌های کاری</h3>
+                    <div class="relative grow w-full"><canvas id="adminStatusChart"></canvas></div>
+                </div>
+                
+                <!-- Table Heatmap -->
+                <div class="glass-panel p-6 h-[400px] flex flex-col">
+                    <h3 class="font-bold text-gray-300 mb-4 text-lg">ترافیک لحظه‌ای میزها</h3>
+                    <div class="grid grid-cols-3 gap-3 overflow-y-auto grow pr-2" id="adminTableGrid"></div>
+                </div>
+            </div>
+
+            <!-- Top Items -->
+            <div class="grid grid-cols-1 gap-6 pb-10">
+                <div class="glass-panel p-6">
+                    <h3 class="font-bold text-emerald-300 mb-6 text-xl flex items-center gap-2"><span>🔥</span> پرفروش‌ترین آیتم‌های سرو شده امروز</h3>
+                    <div class="overflow-x-auto bg-black/20 rounded-xl border border-white/5">
+                        <table class="w-full text-right text-sm">
+                            <thead class="bg-white/5 text-gray-400 border-b border-white/10">
+                                <tr>
+                                    <th class="p-4 w-16 text-center">رتبه</th>
+                                    <th class="p-4">نام آیتم</th>
+                                    <th class="p-4 text-center w-32">تعداد فروش</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminTopItemsTable">
+                                <tr><td colspan="3" class="p-6 text-center text-gray-500">در حال دریافت اطلاعات...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- JAVASCRIPT ENGINE -->
+    <!-- ========================================== -->
+    <script>
+        // لینک اختصاصی و بروزرسانی شده اسکریپت
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwKzUY0rq8BQystwpxux87COz07uJ9-XRAHMex7inG-JgLeVZDExK4D45_58POMWyiR/exec';
+        
+        // State Management
+        let currentUser = null;
+        let menuItems = [];
+        let cart = [];
+        let selectedTable = '';
+        let activeOrders = [];
+        let pollingInterval = null;
+        let lastOrdersHash = '';
+        let currentView = '';
+        let adminChart = null;
+        let isAccordionOpen = true;
+
+        // Chart.js Default settings for Dark UI
+        Chart.defaults.color = 'rgba(255, 255, 255, 0.7)';
+        Chart.defaults.font.family = 'Vazirmatn';
+
+        // ------------------------------------------------
+        // AUDIO NOTIFICATION (Synthesized)
+        // ------------------------------------------------
+        function playNotifySound() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator(), gain = ctx.createGain();
+                osc.type = 'sine'; 
+                osc.frequency.setValueAtTime(880, ctx.currentTime); 
+                osc.frequency.exponentialRampToValueAtTime(1760, ctx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.3, ctx.currentTime); 
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+                osc.connect(gain); gain.connect(ctx.destination); 
+                osc.start(ctx.currentTime); osc.stop(ctx.currentTime + 0.5);
+            } catch(e) { console.log('Audio disabled by browser policy'); }
+        }
+
+        // ------------------------------------------------
+        // UTILITIES
+        // ------------------------------------------------
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const t = document.createElement('div'); t.className = `toast ${type}`; t.innerText = msg;
+            container.appendChild(t); setTimeout(() => t.remove(), 3500);
+        }
+
+        function showLoader(show) { document.getElementById('loadingOverlay').classList.toggle('hidden-section', !show); }
+
+        async function apiCall(payload) {
+            try {
+                const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(payload) });
+                return await res.json();
+            } catch (err) { return { status: "error", message: "Network Error" }; }
+        }
+
+        // ------------------------------------------------
+        // AUTH & NAVIGATION
+        // ------------------------------------------------
+        async function handleLogin(e) {
+            e.preventDefault();
+            const id = document.getElementById('userId').value.trim(), pass = document.getElementById('password').value.trim();
+            showLoader(true); const res = await apiCall({ action: "login", userId: id, password: pass }); showLoader(false);
+            if (res.status === "success") {
+                currentUser = res.user; document.getElementById('userNameDisplay').innerText = currentUser.name;
+                
+                let faRole = '';
+                if(currentUser.role === 'Admin' || currentUser.role === 'Manager') faRole = 'مدیریت کل';
+                else if(currentUser.role === 'Waiter') faRole = 'سالندار';
+                else if(currentUser.role === 'Middle') faRole = 'پرسنل میانی (میاندار)';
+                else if(currentUser.role === 'Barista') faRole = 'باریستا (بارتندر)';
+                document.getElementById('userRoleDisplay').innerText = faRole;
+                
+                setupNavigation();
+                if(['Waiter','Middle'].includes(currentUser.role)) await fetchMenu();
+                
+                if(['Waiter','Middle'].includes(currentUser.role)) switchView('POS'); 
+                else if(currentUser.role === 'Barista') switchView('KDS'); 
+                else switchView('ADMIN');
+                
+                startPolling(); showToast(`ورود موفق. خوش آمدید ${currentUser.name}`, "success");
+                
+                // Allow audio on first user interaction
+                document.body.addEventListener('click', function initAudio() { 
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); 
+                    document.body.removeEventListener('click', initAudio); 
+                }, {once: true});
+            } else { showToast(res.message, "error"); }
+        }
+
+        function logout() {
+            stopPolling(); currentUser = null; document.getElementById('loginForm').reset();
+            document.getElementById('appHeader').classList.add('hidden-section'); document.getElementById('viewPos').classList.add('hidden-section');
+            document.getElementById('viewKds').classList.add('hidden-section'); document.getElementById('viewAdmin').classList.add('hidden-section');
+            document.getElementById('loginSection').classList.remove('hidden-section'); showToast("خروج موفق", "info");
+        }
+
+        function setupNavigation() {
+            const nav = document.getElementById('navTabs'); nav.innerHTML = '';
+            if (['Waiter','Middle'].includes(currentUser.role)) nav.innerHTML += `<button onclick="switchView('POS')" id="tab_POS" class="tab-btn px-4 py-2 rounded-lg text-sm font-bold transition whitespace-nowrap">📝 ثبت سفارش</button>`;
+            if (currentUser.role !== 'Admin' && currentUser.role !== 'Manager') nav.innerHTML += `<button onclick="switchView('KDS')" id="tab_KDS" class="tab-btn px-4 py-2 rounded-lg text-sm font-bold transition whitespace-nowrap">🖥️ مانیتور بار</button>`;
+            if (['Admin','Manager'].includes(currentUser.role)) nav.innerHTML += `<button onclick="switchView('ADMIN')" id="tab_ADMIN" class="tab-btn px-4 py-2 rounded-lg text-sm font-bold transition whitespace-nowrap">👑 داشبورد مدیر</button>`;
+            document.getElementById('appHeader').classList.remove('hidden-section'); document.getElementById('loginSection').classList.add('hidden-section');
+        }
+
+        function switchView(viewName) {
+            currentView = viewName;
+            document.getElementById('viewPos').classList.add('hidden-section'); document.getElementById('viewKds').classList.add('hidden-section'); document.getElementById('viewAdmin').classList.add('hidden-section');
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            if(document.getElementById(`tab_${viewName}`)) document.getElementById(`tab_${viewName}`).classList.add('active');
+            
+            if (viewName === 'POS') document.getElementById('viewPos').classList.remove('hidden-section');
+            if (viewName === 'KDS') { document.getElementById('viewKds').classList.remove('hidden-section'); renderKdsBoard(); }
+            if (viewName === 'ADMIN') { document.getElementById('viewAdmin').classList.remove('hidden-section'); getAdminData(); }
+        }
+
+        function startPolling() { if(pollingInterval) clearInterval(pollingInterval); pollData(); pollingInterval = setInterval(pollData, 5000); }
+        function stopPolling() { if(pollingInterval) clearInterval(pollingInterval); }
+
+        async function pollData() {
+            if(!currentUser) return;
+            if (currentView === 'ADMIN' && ['Admin','Manager'].includes(currentUser.role)) {
+                await getAdminData(); return;
+            }
+            const res = await apiCall({ action: "getActiveOrders", role: currentUser.role });
+            if (res.status === "success") {
+                activeOrders = res.data;
+                let newHash = activeOrders.map(o => o.orderId + o.status).join('|');
+                if (lastOrdersHash !== '' && newHash !== lastOrdersHash) playNotifySound();
+                lastOrdersHash = newHash;
+                if (currentView === 'KDS') renderKdsBoard();
+            }
+        }
+
+        // ------------------------------------------------
+        // POS ENGINE
+        // ------------------------------------------------
+        function toggleTableAccordion() {
+            isAccordionOpen = !isAccordionOpen;
+            const content = document.getElementById('tableAccordionContent');
+            const icon = document.getElementById('accordionIcon');
+            if (isAccordionOpen) {
+                content.style.maxHeight = "500px"; content.style.opacity = "1";
+                icon.style.transform = "rotate(180deg)";
+            } else {
+                content.style.maxHeight = "0px"; content.style.opacity = "0";
+                icon.style.transform = "rotate(0deg)";
+            }
+        }
+
+        async function fetchMenu() {
+            showLoader(true); const res = await apiCall({ action: "getMenu" }); showLoader(false);
+            if(res.status === "success") { menuItems = res.data; renderMenuTabs(); }
+        }
+
+        function renderMenuTabs() {
+            const categories = [...new Set(menuItems.map(i => i.category))];
+            const tabContainer = document.getElementById('menuCategories'); tabContainer.innerHTML = '';
+            categories.forEach((cat, index) => {
+                const btn = document.createElement('button');
+                btn.className = `px-5 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition border ${index === 0 ? 'bg-indigo-600 text-white border-indigo-400' : 'bg-black/30 text-gray-300 border-white/10 hover:bg-white/10'}`;
+                btn.innerText = cat;
+                btn.onclick = () => { Array.from(tabContainer.children).forEach(c => { c.className = 'px-5 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition border bg-black/30 text-gray-300 border-white/10 hover:bg-white/10'; }); btn.className = 'px-5 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition border bg-indigo-600 text-white border-indigo-400'; renderMenuItems(cat); };
+                tabContainer.appendChild(btn);
+            });
+            if(categories.length > 0) renderMenuItems(categories[0]);
+        }
+
+        function renderMenuItems(category) {
+            const grid = document.getElementById('menuGrid'); grid.innerHTML = '';
+            menuItems.filter(i => i.category === category).forEach(item => {
+                grid.innerHTML += `
+                    <div onclick="addToCart('${item.itemId}', '${item.itemName}')" class="bg-black/40 border border-white/10 rounded-xl p-4 flex flex-col items-center text-center cursor-pointer hover:bg-indigo-900/30 hover:border-indigo-500/50 transition transform hover:-translate-y-1 group">
+                        <div class="w-16 h-16 bg-gradient-to-br from-gray-700 to-gray-800 rounded-full mb-3 flex items-center justify-center text-2xl group-hover:scale-110 transition shadow-inner">☕</div>
+                        <h4 class="font-bold text-sm text-gray-100 leading-tight">${item.itemName}</h4>
+                    </div>
+                `;
+            });
+        }
+
+        function selectTable(tableLabel) {
+            selectedTable = tableLabel;
+            document.querySelectorAll('.table-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(`btn_table_${tableLabel}`).classList.add('active');
+            
+            document.getElementById('accordionTitle').innerText = tableLabel;
+            const nameInput = document.getElementById('custName');
+            
+            // Logic for Optional vs Mandatory
+            if (tableLabel === 'Takeaway') {
+                nameInput.placeholder = "نام مشتری (الزامی برای بیرون‌بر)";
+                nameInput.classList.add('border-orange-500/50', 'bg-orange-900/20');
+            } else {
+                nameInput.placeholder = "نام مشتری (اختیاری)";
+                nameInput.classList.remove('border-orange-500/50', 'bg-orange-900/20');
+            }
+            
+            if(isAccordionOpen) toggleTableAccordion(); // Auto collapse on select
+            updateCartUI();
+        }
+
+        function addToCart(id, name) {
+            const existing = cart.find(i => i.id === id);
+            if(existing) existing.qty++; else cart.push({ id, name, qty: 1 });
+            updateCartUI();
+        }
+
+        function changeQty(id, delta) {
+            const index = cart.findIndex(i => i.id === id);
+            if(index > -1) { cart[index].qty += delta; if(cart[index].qty <= 0) cart.splice(index, 1); }
+            updateCartUI();
+        }
+
+        function updateCartUI() {
+            const container = document.getElementById('cartItemsContainer'), totalBadge = document.getElementById('cartTotalItems'), submitBtn = document.getElementById('btnSubmitOrder');
+            let totalQty = cart.reduce((sum, item) => sum + item.qty, 0); totalBadge.innerText = `${totalQty} قلم`;
+            
+            if(cart.length === 0) container.innerHTML = `<div class="flex flex-col items-center justify-center h-full text-gray-500 opacity-50 p-6"><span class="text-4xl mb-2">🛒</span><span class="text-sm">سبد سفارش خالی است</span></div>`;
+            else {
+                container.innerHTML = '';
+                cart.forEach(item => {
+                    container.innerHTML += `
+                        <div class="flex justify-between items-center bg-white/5 p-3 rounded-lg mb-2">
+                            <span class="text-sm font-bold text-indigo-100 flex-1 leading-tight">${item.name}</span>
+                            <div class="flex items-center gap-2 bg-black/40 px-2 py-1 rounded-lg">
+                                <button onclick="changeQty('${item.id}', -1)" class="w-6 h-6 bg-red-500/20 text-red-400 rounded hover:bg-red-500 hover:text-white transition font-black">-</button>
+                                <span class="font-black text-white w-5 text-center">${item.qty}</span>
+                                <button onclick="changeQty('${item.id}', 1)" class="w-6 h-6 bg-green-500/20 text-green-400 rounded hover:bg-green-500 hover:text-white transition font-black">+</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+
+            // Validation Logic
+            let isValid = cart.length > 0 && selectedTable !== '';
+            if (selectedTable === 'Takeaway' && document.getElementById('custName').value.trim() === '') isValid = false;
+
+            if(isValid) { submitBtn.disabled = false; submitBtn.classList.remove('opacity-50', 'cursor-not-allowed'); } 
+            else { submitBtn.disabled = true; submitBtn.classList.add('opacity-50', 'cursor-not-allowed'); }
+        }
+
+        document.getElementById('custName').addEventListener('input', updateCartUI);
+
+        async function submitFinalOrder() {
+            const btn = document.getElementById('btnSubmitOrder');
+            btn.disabled = true; btn.innerHTML = 'در حال ارسال... <div class="spinner inline-block w-4 h-4 border-2 ml-2 border-t-white"></div>';
+            
+            const payload = {
+                userName: currentUser.name, userRole: currentUser.role,
+                orderType: selectedTable === 'Takeaway' ? 'Takeaway' : 'Dine-In', tableNumber: selectedTable,
+                customerName: document.getElementById('custName').value.trim(), customerPhone: document.getElementById('custPhone').value.trim(),
+                items: cart
+            };
+
+            const res = await apiCall({ action: "submitOrder", payload: payload });
+            btn.innerHTML = 'ثبت نهایی و ارسال به بار';
+            
+            if (res.status === "success") {
+                showToast(res.message, "success"); playNotifySound();
+                cart = []; selectedTable = ''; document.querySelectorAll('.table-btn').forEach(b => b.classList.remove('active'));
+                document.getElementById('custName').value = ''; document.getElementById('custPhone').value = '';
+                document.getElementById('accordionTitle').innerText = 'انتخاب نشده';
+                if(!isAccordionOpen) toggleTableAccordion(); // Open accordion for next order
+                updateCartUI(); pollData(); 
+            } else { showToast("خطا در ثبت سفارش", "error"); updateCartUI(); }
+        }
+
+        // ------------------------------------------------
+        // KDS ENGINE
+        // ------------------------------------------------
+        const STATUS_MAP = {
+            'Pending_Middle': { title: 'منتظر تایید میانی', class: 'status-pending' },
+            'Sent_To_Bar': { title: 'در صف بار (ارسال شده)', class: 'status-sent' },
+            'Preparing': { title: 'در حال تهیه', class: 'status-preparing' },
+            'Ready_In_Bar': { title: 'آماده روی بار', class: 'status-ready' },
+            'Ready_To_Serve': { title: 'آماده سرو (سالن)', class: 'status-serving' }
+        };
+
+        function renderKdsBoard() {
+            const container = document.getElementById('kdsBoardContainer'); container.innerHTML = '';
+            let columns = [];
+            if (currentUser.role === 'Waiter') columns = ['Ready_To_Serve', 'Preparing'];
+            else if (currentUser.role === 'Middle') columns = ['Pending_Middle', 'Ready_In_Bar', 'Preparing', 'Sent_To_Bar'];
+            else if (currentUser.role === 'Barista') columns = ['Sent_To_Bar', 'Preparing'];
+
+            columns.forEach(colStatus => {
+                const colOrders = activeOrders.filter(o => o.status === colStatus);
+                const colData = STATUS_MAP[colStatus];
+                
+                let html = `<div class="w-80 shrink-0 bg-black/20 rounded-2xl border border-white/5 flex flex-col h-full overflow-hidden shadow-inner"><div class="p-4 ${colData.class} bg-black/60 sticky top-0 z-10 shadow-md flex justify-between items-center"><h3 class="font-black text-sm text-white">${colData.title}</h3><span class="bg-white/10 px-2 py-0.5 rounded text-xs font-bold shadow-inner">${colOrders.length}</span></div><div class="p-3 overflow-y-auto grow space-y-3">`;
+                if(colOrders.length === 0) html += `<p class="text-center text-xs text-gray-500 mt-10">موردی وجود ندارد</p>`;
+
+                colOrders.forEach(order => {
+                    const timeObj = new Date(order.time), timeStr = timeObj.toLocaleTimeString('fa-IR', {hour: '2-digit', minute:'2-digit'});
+                    const diffMins = Math.floor((new Date() - timeObj) / 60000);
+                    const timeColor = diffMins > 15 ? 'text-red-400 animate-pulse font-black' : (diffMins > 8 ? 'text-yellow-400 font-bold' : 'text-gray-400');
+                    
+                    let itemsHtml = order.items.map(i => `<div class="flex justify-between text-sm py-1.5 border-b border-white/5 last:border-0"><span class="text-gray-200 font-medium">${i.name}</span><span class="font-black text-indigo-300">x${i.qty}</span></div>`).join('');
+                    
+                    let actionBtn = '';
+                    if(currentUser.role === 'Middle') {
+                        if(colStatus === 'Pending_Middle') actionBtn = `<button onclick="updateOrderStatus('${order.orderId}', 'approve_middle')" class="w-full mt-3 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 rounded-lg text-sm transition shadow-lg">تایید و ارسال به بار</button>`;
+                        else if(colStatus === 'Ready_In_Bar') actionBtn = `<button onclick="updateOrderStatus('${order.orderId}', 'approve_serve')" class="w-full mt-3 bg-teal-600 hover:bg-teal-500 text-white font-bold py-2 rounded-lg text-sm transition shadow-lg">تایید نهایی جهت سرو</button>`;
+                    } else if (currentUser.role === 'Barista') {
+                        if(colStatus === 'Sent_To_Bar') actionBtn = `<button onclick="updateOrderStatus('${order.orderId}', 'claim_barista')" class="w-full mt-3 bg-purple-600 hover:bg-purple-500 text-white font-bold py-2 rounded-lg text-sm transition shadow-[0_0_15px_rgba(168,85,247,0.4)]">شروع تهیه سفارش</button>`;
+                        else if(colStatus === 'Preparing' && order.preparedBy === currentUser.name) actionBtn = `<button onclick="updateOrderStatus('${order.orderId}', 'ready_barista')" class="w-full mt-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 rounded-lg text-sm transition shadow-[0_0_15px_rgba(16,185,129,0.4)]">اعلام آمادگی (Done)</button>`;
+                        else if(colStatus === 'Preparing') actionBtn = `<div class="w-full mt-3 bg-gray-800 text-gray-400 text-center font-bold py-2 rounded-lg text-xs border border-gray-600">در دست: ${order.preparedBy}</div>`;
+                    } else if (currentUser.role === 'Waiter') {
+                        if(colStatus === 'Ready_To_Serve') actionBtn = `<button onclick="updateOrderStatus('${order.orderId}', 'serve_waiter')" class="w-full mt-3 bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-lg text-base transition shadow-[0_0_15px_rgba(16,185,129,0.5)]">سرو شد (پایان فیش)</button>`;
+                    }
+
+                    html += `
+                        <div class="order-card bg-black/40 border border-white/10 rounded-xl p-3 shadow-lg relative overflow-hidden">
+                            ${colStatus === 'Pending_Middle' ? '<div class="absolute top-0 right-0 w-8 h-8 bg-orange-500 rounded-bl-full opacity-20"></div>' : ''}
+                            <div class="flex justify-between items-start mb-2 border-b border-white/5 pb-2">
+                                <div>
+                                    <span class="inline-block px-2 py-0.5 bg-gray-800 rounded text-xs font-bold text-gray-300 mb-1">#${order.orderId.split('_')[1].slice(-4)}</span>
+                                    <h4 class="font-black text-lg text-white">${order.table}</h4>
+                                    ${order.customer ? `<p class="text-xs text-orange-300 mt-1 bg-orange-900/20 px-1 rounded inline-block">👤 ${order.customer}</p>` : ''}
+                                </div>
+                                <div class="text-left bg-black/30 p-1.5 rounded-lg border border-white/5">
+                                    <div class="text-sm text-center ${timeColor}">${diffMins} min</div>
+                                    <div class="text-[10px] text-gray-500 mt-1">${timeStr}</div>
+                                </div>
+                            </div>
+                            <div class="bg-white/5 rounded-lg p-2 mb-2">${itemsHtml}</div>
+                            <div class="text-[10px] text-gray-500 flex justify-between"><span>ثبت: ${order.createdBy}</span></div>
+                            ${actionBtn}
+                        </div>
+                    `;
+                });
+                html += `</div></div>`; container.innerHTML += html;
+            });
+        }
+
+        async function updateOrderStatus(orderId, actionType) {
+            const res = await apiCall({ action: "updateOrderStatus", payload: { orderId: orderId, action: actionType, userName: currentUser.name } });
+            if(res.status === 'success') { showToast("وضعیت فیش آپدیت شد", "success"); pollData(); }
+        }
+
+        // ------------------------------------------------
+        // ADMIN DASHBOARD ENGINE
+        // ------------------------------------------------
+        async function getAdminData() {
+            const res = await apiCall({ action: "getAdminDashboard" });
+            if (res.status === "success") {
+                const data = res.data;
+                
+                // Stats
+                document.getElementById('statActive').innerText = data.activeCount;
+                document.getElementById('statServed').innerText = data.servedCount;
+                document.getElementById('statSpeed').innerHTML = `${data.avgSpeed} <span class="text-sm font-normal text-gray-500">دقیقه</span>`;
+                
+                // Chart
+                const statusLabels = ['منتظر تایید', 'در صف بار', 'در حال تهیه', 'آماده در بار', 'آماده سرو'];
+                const statusData = [data.statusCounts.Pending_Middle, data.statusCounts.Sent_To_Bar, data.statusCounts.Preparing, data.statusCounts.Ready_In_Bar, data.statusCounts.Ready_To_Serve];
+                
+                const ctx = document.getElementById('adminStatusChart').getContext('2d');
+                if(adminChart) adminChart.destroy();
+                adminChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: statusLabels,
+                        datasets: [{
+                            label: 'تعداد فیش', data: statusData,
+                            backgroundColor: ['rgba(245, 158, 11, 0.8)', 'rgba(59, 130, 246, 0.8)', 'rgba(168, 85, 247, 0.8)', 'rgba(20, 184, 166, 0.8)', 'rgba(16, 185, 129, 0.8)'],
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true, ticks: { stepSize: 1, color: '#fff' }, grid:{color:'rgba(255,255,255,0.05)'} }, x:{ ticks:{color:'#fff'}, grid:{display:false} } }
+                    }
+                });
+
+                // Heatmap (Table Grid)
+                const gridContainer = document.getElementById('adminTableGrid'); gridContainer.innerHTML = '';
+                const allTables = ['VIP 1','VIP 2','VIP 3','VIP 4','VIP 5','VIP 6','VIP 7','VIP 8','VIP 9','VIP 10','VIP 11','VIP 12','VVIP','Takeaway'];
+                allTables.forEach(tName => {
+                    const count = data.tableStatus[tName] || 0;
+                    let colorClass = count > 0 ? 'bg-indigo-900/40 border-indigo-500/50 text-indigo-100 shadow-[0_0_15px_rgba(99,102,241,0.2)]' : 'bg-gray-800/50 border-gray-700 text-gray-500';
+                    let dot = count > 0 ? `<span class="absolute top-1.5 right-1.5 flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span></span>` : '';
+                    gridContainer.innerHTML += `
+                        <div class="relative p-4 rounded-xl border flex flex-col items-center justify-center text-center transition ${colorClass}">
+                            ${dot} <span class="font-bold text-sm block mb-1">${tName}</span>
+                            ${count > 0 ? `<span class="text-xs bg-black/60 px-2 py-0.5 rounded text-indigo-300 font-bold">${count} فیش فعال</span>` : '<span class="text-[10px] opacity-50">آزاد</span>'}
+                        </div>`;
+                });
+
+                // Top Items
+                const topBody = document.getElementById('adminTopItemsTable'); topBody.innerHTML = '';
+                if(data.topItems.length === 0) topBody.innerHTML = `<tr><td colspan="3" class="p-6 text-center text-gray-500">اطلاعات فروش امروز در دسترس نیست</td></tr>`;
+                else {
+                    data.topItems.forEach((item, index) => {
+                        topBody.innerHTML += `
+                            <tr class="border-b border-white/5 hover:bg-white/5 transition">
+                                <td class="p-3 text-center"><span class="bg-gray-800 px-2 py-0.5 rounded text-gray-300 text-xs">${index+1}</span></td>
+                                <td class="p-3 font-bold text-emerald-100 text-base">${item.name}</td>
+                                <td class="p-3 text-center"><span class="bg-emerald-900/40 text-emerald-400 font-black px-3 py-1 rounded-lg border border-emerald-500/30">${item.qty}</span></td>
+                            </tr>
+                        `;
+                    });
+                }
+            }
+        }
+    </script>
+</body>
+</html>
